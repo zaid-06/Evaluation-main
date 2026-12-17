@@ -5,14 +5,48 @@ const { io: connect } = require('socket.io-client');
 const createApp = require('../src/app');
 const setupSocket = require('../src/socket');
 
+// Keep tests on the supported MongoDB LTS line instead of mongodb-memory-server's moving default.
+const TEST_MONGODB_VERSION = '8.0.40';
+
 // Boots the whole server on a throw-away in-memory MongoDB and a random port
 const startTestServer = async () => {
-	const mongod = await MongoMemoryServer.create();
-	await mongoose.connect(mongod.getUri());
-	const server = http.createServer(createApp());
-	const io = setupSocket(server);
-	await new Promise((r) => server.listen(0, r));
-	const url = `http://localhost:${server.address().port}`;
+	let mongod;
+	let server;
+	let io;
+	const sockets = [];
+	let stopped = false;
+
+	const stop = async () => {
+		if (stopped) return;
+		stopped = true;
+		try {
+			sockets.forEach((socket) => socket.close());
+			if (io) await new Promise((resolve) => io.close(resolve));
+			else if (server?.listening) await new Promise((resolve) => server.close(resolve));
+		} finally {
+			try {
+				if (mongoose.connection.readyState !== 0) await mongoose.disconnect();
+			} finally {
+				if (mongod) await mongod.stop();
+			}
+		}
+	};
+
+	let url;
+	try {
+		mongod = await MongoMemoryServer.create({ binary: { version: TEST_MONGODB_VERSION } });
+		await mongoose.connect(mongod.getUri());
+		server = http.createServer(createApp());
+		io = setupSocket(server);
+		await new Promise((resolve, reject) => {
+			server.once('error', reject);
+			server.listen(0, resolve);
+		});
+		url = `http://localhost:${server.address().port}`;
+	} catch (error) {
+		await stop().catch(() => {});
+		throw error;
+	}
 
 	const api = async (method, path, { token, body } = {}) => {
 		const res = await fetch(`${url}/api${path}`, {
@@ -28,7 +62,6 @@ const startTestServer = async () => {
 		return { token: body.token, user: body.user };
 	};
 
-	const sockets = [];
 	const socketFor = (token) =>
 		new Promise((resolve, reject) => {
 			const s = connect(url, { auth: { token }, transports: ['websocket'], reconnection: false });
@@ -44,14 +77,6 @@ const startTestServer = async () => {
 				resolve(data);
 			});
 		});
-
-	const stop = async () => {
-		sockets.forEach((s) => s.close());
-		io.close();
-		await new Promise((r) => server.close(r));
-		await mongoose.disconnect();
-		await mongod.stop();
-	};
 
 	return { url, api, register, socketFor, waitFor, stop };
 };

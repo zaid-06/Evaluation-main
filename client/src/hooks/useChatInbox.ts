@@ -72,6 +72,17 @@ export const useChatInbox = (openChatId?: string) => {
 		socket?.emit(looking ? 'messages_read' : 'message_delivered', { chatId: msg.chat, messageIds: [msg._id] });
 	});
 
+	// Keep both the inbox and a directly opened chat's cached partner data in sync with live presence.
+	useSocketEvent<{ userId: string; online: boolean; lastSeenAt?: string | null }>('isOnline', ({ userId, online, lastSeenAt }) => {
+		const updatePartner = (chat: ChatSummary) =>
+			chat.partner?._id === userId
+				? { ...chat, partner: { ...chat.partner, online, ...(lastSeenAt ? { lastSeenAt } : {}) } }
+				: chat;
+
+		update((chats) => chats.map(updatePartner));
+		queryClient.setQueriesData<ChatSummary>({ queryKey: ['chat'] }, (chat) => (chat ? updatePartner(chat) : chat));
+	});
+
 	// ticks of my last message in a chat changed
 	useSocketEvent<{ chatId: string; messageIds: string[]; status: MessageStatus }>('messages_status', ({ chatId, messageIds, status }) =>
 		update((chats) =>

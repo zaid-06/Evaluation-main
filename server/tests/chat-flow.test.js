@@ -8,7 +8,9 @@ before(async () => {
 	t = await startTestServer();
 	[ann, bob, cat] = [await t.register('Ann'), await t.register('Bob'), await t.register('Cat')];
 });
-after(() => t.stop());
+after(async () => {
+	if (t) await t.stop();
+});
 
 test('registering twice with the same email is refused; wrong password is refused', async () => {
 	const dup = await t.api('POST', '/auth/register', { body: { name: 'Ann', email: 'ann@test.dev', password: 'password123' } });

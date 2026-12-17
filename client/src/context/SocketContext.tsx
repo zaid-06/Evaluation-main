@@ -8,22 +8,34 @@ interface SocketValue {
 	connected: boolean;
 	/** ids of the people (that you chat with) who have the app open right now */
 	onlineUsers: Set<string>;
+	/** Whether the server has sent the initial online user list for this connection */
+	presenceReady: boolean;
 }
 
-const SocketContext = createContext<SocketValue>({ socket: null, connected: false, onlineUsers: new Set() });
+const SocketContext = createContext<SocketValue>({ socket: null, connected: false, onlineUsers: new Set(), presenceReady: false });
 
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
 	const { token, user } = useAuth();
 	const [socket, setSocket] = useState<Socket | null>(null);
 	const [connected, setConnected] = useState(false);
 	const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
+	const [presenceReady, setPresenceReady] = useState(false);
 
 	useEffect(() => {
 		if (!token || !user) return;
 		const s = io(SERVER_URL || undefined, { auth: { token }, transports: ['websocket', 'polling'] });
-		s.on('connect', () => setConnected(true));
-		s.on('disconnect', () => setConnected(false));
-		s.on('onlineUsers', (ids: string[]) => setOnlineUsers(new Set(ids)));
+		s.on('connect', () => {
+			setConnected(true);
+			setPresenceReady(false);
+		});
+		s.on('disconnect', () => {
+			setConnected(false);
+			setPresenceReady(false);
+		});
+		s.on('onlineUsers', (ids: string[]) => {
+			setOnlineUsers(new Set(ids));
+			setPresenceReady(true);
+		});
 		s.on('isOnline', ({ userId, online }: { userId: string; online: boolean }) =>
 			setOnlineUsers((prev) => {
 				const next = new Set(prev);
@@ -39,10 +51,11 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
 			setSocket(null);
 			setConnected(false);
 			setOnlineUsers(new Set());
+			setPresenceReady(false);
 		};
 	}, [token, user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	return <SocketContext.Provider value={{ socket, connected, onlineUsers }}>{children}</SocketContext.Provider>;
+	return <SocketContext.Provider value={{ socket, connected, onlineUsers, presenceReady }}>{children}</SocketContext.Provider>;
 };
 
 export const useSocket = () => useContext(SocketContext);

@@ -17,6 +17,17 @@ export const formatListTime = (date?: string | Date) => {
 	return d.toLocaleDateString([], { day: '2-digit', month: '2-digit', year: '2-digit' });
 };
 
+/** Offline presence label, using the same day/date boundaries as chat-list timestamps. */
+export const formatLastSeen = (date?: string | Date | null) => {
+	if (!date) return '';
+	const d = new Date(date);
+	if (Number.isNaN(d.getTime())) return '';
+	const today = startOfToday();
+	if (d.getTime() >= today) return `last seen today at ${formatClock(d)}`;
+	if (d.getTime() >= today - DAY) return `last seen yesterday at ${formatClock(d)}`;
+	return `last seen ${formatListTime(d)} at ${formatClock(d)}`;
+};
+
 /** The label of a day separator inside a conversation */
 export const formatDayLabel = (date: string | Date) => {
 	const d = new Date(date);
