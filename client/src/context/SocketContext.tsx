@@ -6,20 +6,34 @@ import { useAuth } from './AuthContext';
 interface SocketValue {
 	socket: Socket | null;
 	connected: boolean;
+	/** Whether the browser currently reports a network connection */
+	networkAvailable: boolean;
 	/** ids of the people (that you chat with) who have the app open right now */
 	onlineUsers: Set<string>;
 	/** Whether the server has sent the initial online user list for this connection */
 	presenceReady: boolean;
 }
 
-const SocketContext = createContext<SocketValue>({ socket: null, connected: false, onlineUsers: new Set(), presenceReady: false });
+const SocketContext = createContext<SocketValue>({ socket: null, connected: false, networkAvailable: true, onlineUsers: new Set(), presenceReady: false });
 
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
 	const { token, user } = useAuth();
 	const [socket, setSocket] = useState<Socket | null>(null);
 	const [connected, setConnected] = useState(false);
+	const [networkAvailable, setNetworkAvailable] = useState(() => navigator.onLine);
 	const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
 	const [presenceReady, setPresenceReady] = useState(false);
+
+	useEffect(() => {
+		const onOnline = () => setNetworkAvailable(true);
+		const onOffline = () => setNetworkAvailable(false);
+		window.addEventListener('online', onOnline);
+		window.addEventListener('offline', onOffline);
+		return () => {
+			window.removeEventListener('online', onOnline);
+			window.removeEventListener('offline', onOffline);
+		};
+	}, []);
 
 	useEffect(() => {
 		if (!token || !user) return;
@@ -55,7 +69,7 @@ export const SocketProvider = ({ children }: { children: ReactNode }) => {
 		};
 	}, [token, user?._id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	return <SocketContext.Provider value={{ socket, connected, onlineUsers, presenceReady }}>{children}</SocketContext.Provider>;
+	return <SocketContext.Provider value={{ socket, connected, networkAvailable, onlineUsers, presenceReady }}>{children}</SocketContext.Provider>;
 };
 
 export const useSocket = () => useContext(SocketContext);

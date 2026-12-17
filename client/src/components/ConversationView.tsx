@@ -25,7 +25,7 @@ const personPic = '/assets/person.jpg';
 export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const navigate = useNavigate();
 	const { user } = useAuth();
-	const { onlineUsers, presenceReady } = useSocket();
+	const { connected, networkAvailable, onlineUsers, presenceReady } = useSocket();
 	const { messages, uploads, loading, error, partnerTyping, send, sendFiles, retry, notifyTyping } = useConversation(chat._id);
 	const bottomRef = useRef<HTMLDivElement>(null);
 	const stickToBottom = useRef(true);
@@ -35,7 +35,8 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 	const videoRef = useRef<HTMLInputElement>(null);
 	const [newMessage, setNewMessage] = useState('');
 	const partner = chat.partner;
-	const online = !!partner && (presenceReady ? onlineUsers.has(partner._id) : !!partner.online);
+	const presenceAvailable = connected && networkAvailable && presenceReady;
+	const online = !!partner && presenceAvailable && onlineUsers.has(partner._id);
 
 	// Follow new messages, unless the reader scrolled up (their own messages always scroll down)
 	useLayoutEffect(() => {
@@ -234,7 +235,7 @@ export const ConversationView = ({ chat }: { chat: ChatSummary }) => {
 						/>
 						<div className='flex min-w-0 flex-1 flex-col'>
 							<span className='truncate font-semibold text-gray-900'>{partner?.name || 'Deleted user'}</span>
-							<span className='h-4 truncate text-xs text-gray-500'>{partnerTyping ? <span className='font-medium text-green-600'>typing…</span> : online ? 'Online' : formatLastSeen(partner?.lastSeenAt)}</span>
+							<span className='h-4 truncate text-xs text-gray-500'>{!presenceAvailable ? '' : partnerTyping ? <span className='font-medium text-green-600'>typing…</span> : online ? 'Online' : formatLastSeen(partner?.lastSeenAt)}</span>
 						</div>
 					</div>
 				</div>
